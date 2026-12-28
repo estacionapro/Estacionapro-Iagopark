@@ -1,0 +1,2107 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EstacionaPro - Controle de Estacionamento</title>
+  <!-- PWA: Ícone e Modo Aplicativo (Tela Cheia) -->
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="EstacionaPro" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Crect x='14' y='14' width='100' height='100' rx='20' fill='%23fbbf24'/%3E%3Ctext x='64' y='88' font-family='Arial,sans-serif' font-size='76' font-weight='900' text-anchor='middle' fill='%230f172a'%3EP%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Crect x='14' y='14' width='100' height='100' rx='20' fill='%23fbbf24'/%3E%3Ctext x='64' y='88' font-family='Arial,sans-serif' font-size='76' font-weight='900' text-anchor='middle' fill='%230f172a'%3EP%3C/text%3E%3C/svg%3E" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QR Code Generator & Scanner -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Tesseract.js para OCR local (fallback gratuito) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .font-mono-ticket {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Visual de Placa Mercosul */
+    .plate-badge {
+      border: 2px solid #0f172a;
+      border-radius: 8px;
+      background: #ffffff;
+      overflow: hidden;
+      display: inline-flex;
+      flex-direction: column;
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
+    }
+    .plate-badge-header {
+      background: #1d4ed8;
+      color: #ffffff;
+      font-size: 7px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-align: center;
+      padding: 1px 6px;
+      line-height: 1.2;
+    }
+    .plate-badge-text {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #0f172a;
+      padding: 2px 8px;
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    /* Animação da linha de leitura OCR */
+    @keyframes scanLine {
+      0% { top: 10%; opacity: 0.85; }
+      50% { top: 88%; opacity: 1; }
+      100% { top: 10%; opacity: 0.85; }
+    }
+    .ocr-scan-line {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #22c55e, #4ade80, #22c55e, transparent);
+      box-shadow: 0 0 12px #22c55e;
+      animation: scanLine 1.1s ease-in-out infinite;
+    }
+
+    .tab-panel { animation: fadeSlide 0.18s ease-out; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .safe-bottom-padding { padding-bottom: 92px; }
+
+    /* Ticket Térmico 58mm */
+    #print-area { display: none; }
+    .ticket-paper {
+      width: 100%;
+      max-width: 290px;
+      background: #fffdf7;
+      color: #000000;
+      border: 1px solid #d6d3d1;
+      box-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.25);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .ticket-divider {
+      border-top: 1.5px dashed #334155;
+      margin: 8px 0;
+    }
+
+    @media print {
+      @page { size: 58mm auto; margin: 0; }
+      html, body {
+        width: 58mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      body > *:not(#print-area) { display: none !important; }
+      #print-area {
+        display: block !important;
+        width: 58mm !important;
+        max-width: 58mm !important;
+        padding: 3mm 2.5mm !important;
+        margin: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-family: 'JetBrains Mono', monospace !important;
+        font-size: 11px !important;
+        line-height: 1.35 !important;
+      }
+      .ticket-divider {
+        border-top: 1px dashed #000000 !important;
+        margin: 5px 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== CABEÇALHO ==================== -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-lg border-b border-slate-800">
+    <div class="max-w-4xl mx-auto px-4 py-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center font-black text-xl shrink-0 shadow">
+            P
+          </div>
+          <div class="min-w-0">
+            <h1 id="header-parking-name" class="font-extrabold text-base sm:text-lg leading-tight truncate">
+              EstacionaPro
+            </h1>
+            <div class="flex items-center gap-2 text-xs text-slate-300 mt-0.5">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>Aberto</span>
+              </span>
+              <span>•</span>
+              <span id="live-clock" class="font-mono-ticket font-medium text-slate-200">--:--:--</span>
+            </div>
+          </div>
+        </div>
+
+        <button
+          id="btn-quick-test"
+          type="button"
+          class="shrink-0 bg-slate-800 hover:bg-slate-700 active:scale-95 text-amber-300 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold transition flex items-center gap-1.5"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Dados de Teste</span>
+        </button>
+      </div>
+
+      <!-- Resumo Rápido -->
+      <div class="grid grid-cols-3 gap-2 mt-3">
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-xl px-2.5 py-2 text-center">
+          <p class="text-[10px] sm:text-xs font-semibold uppercase tracking-wide text-slate-400">No Pátio</p>
+          <p id="stat-parked" class="text-lg sm:text-xl font-black text-amber-400 leading-tight mt-0.5">0</p>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-xl px-2.5 py-2 text-center">
+          <p class="text-[10px] sm:text-xs font-semibold uppercase tracking-wide text-slate-400">Faturamento</p>
+          <p id="stat-revenue" class="text-sm sm:text-xl font-black text-emerald-400 leading-tight mt-1 sm:mt-0.5 truncate">R$ 0,00</p>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-xl px-2.5 py-2 text-center">
+          <p class="text-[10px] sm:text-xs font-semibold uppercase tracking-wide text-slate-400">Saídas Hoje</p>
+          <p id="stat-exits" class="text-lg sm:text-xl font-black text-sky-400 leading-tight mt-0.5">0</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navegação Desktop -->
+    <nav class="hidden md:block bg-slate-950/60 border-t border-slate-800">
+      <div class="max-w-4xl mx-auto px-4 flex gap-2">
+        <button data-tab="entrada" class="nav-btn-desktop flex-1 py-3 px-4 text-sm font-bold border-b-2 transition flex items-center justify-center gap-2">Entrada</button>
+        <button data-tab="patio" class="nav-btn-desktop flex-1 py-3 px-4 text-sm font-bold border-b-2 transition flex items-center justify-center gap-2">
+          Pátio <span id="badge-patio-desktop" class="ml-1 bg-amber-400 text-slate-900 text-[11px] font-black px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button data-tab="caixa" class="nav-btn-desktop flex-1 py-3 px-4 text-sm font-bold border-b-2 transition flex items-center justify-center gap-2">Caixa</button>
+        <button data-tab="config" class="nav-btn-desktop flex-1 py-3 px-4 text-sm font-bold border-b-2 transition flex items-center justify-center gap-2">Configurações</button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ==================== CONTEÚDO PRINCIPAL ==================== -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-4 safe-bottom-padding md:pb-10">
+
+    <!-- ==================== ABA 1: ENTRADA ==================== -->
+    <section id="tab-entrada" class="tab-panel space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Nova Entrada</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Fotografe a placa e gere o ticket térmico de 58 mm</p>
+          </div>
+          <span id="ocr-engine-badge" class="bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0">
+            Tesseract.js
+          </span>
+        </div>
+
+        <form id="form-entry" class="space-y-4" novalidate>
+          <!-- Foto da Placa -->
+          <div>
+            <input id="input-plate-photo" type="file" accept="image/*" class="hidden" />
+            <input id="input-plate-camera-native" type="file" accept="image/*" capture="environment" class="hidden" />
+
+            <!-- Área Inicial: Câmera ao Vivo ou Galeria -->
+            <div id="photo-trigger" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                id="btn-open-live-camera"
+                class="flex flex-col items-center justify-center w-full border-2 border-blue-600 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-2xl p-5 cursor-pointer transition text-center shadow-md"
+              >
+                <div class="w-12 h-12 rounded-2xl bg-white/20 text-white flex items-center justify-center mb-2">
+                  <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                  </svg>
+                </div>
+                <span class="text-base font-extrabold">Abrir Câmera (Foto)</span>
+                <span class="text-xs text-blue-100 mt-0.5">Fotografar placa na hora</span>
+              </button>
+
+              <label
+                for="input-plate-photo"
+                class="flex flex-col items-center justify-center w-full border-2 border-dashed border-blue-400 bg-blue-50/70 hover:bg-blue-50 active:scale-[0.99] rounded-2xl p-5 cursor-pointer transition text-center"
+              >
+                <div class="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mb-2">
+                  <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                  </svg>
+                </div>
+                <span class="text-base font-extrabold text-blue-900">Escolher da Galeria</span>
+                <span class="text-xs text-blue-700 mt-0.5">Usar foto já salva</span>
+              </label>
+            </div>
+
+            <!-- Câmera ao Vivo (getUserMedia) -->
+            <div id="live-camera-wrapper" class="hidden relative rounded-2xl overflow-hidden border-2 border-blue-600 bg-black shadow-lg">
+              <video id="live-camera-video" autoplay playsinline muted class="w-full h-64 sm:h-72 object-cover"></video>
+              <div class="absolute inset-0 pointer-events-none flex items-center justify-center">
+                <div class="w-[78%] h-[38%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+              </div>
+              <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                <button type="button" id="btn-close-live-camera" class="bg-slate-900/85 hover:bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl backdrop-blur-sm">
+                  Cancelar
+                </button>
+                <button type="button" id="btn-capture-live-camera" class="flex-1 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-sm font-extrabold py-3 px-5 rounded-xl shadow-lg">
+                  📸 Capturar Placa
+                </button>
+              </div>
+            </div>
+
+            <div id="photo-preview-wrapper" class="hidden relative rounded-2xl overflow-hidden border-2 border-slate-900 bg-slate-900 shadow-md">
+              <img id="photo-preview-img" src="" alt="Foto da placa" class="w-full h-52 sm:h-64 object-cover" />
+              <div id="ocr-overlay" class="hidden absolute inset-0 bg-slate-900/60 flex flex-col items-center justify-center p-4">
+                <div class="ocr-scan-line"></div>
+                <div class="bg-slate-900/90 text-emerald-400 border border-emerald-500/50 rounded-xl px-4 py-2.5 text-sm font-bold flex items-center gap-2 shadow-lg">
+                  <svg class="w-4 h-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                  </svg>
+                  <span id="ocr-status-text">Lendo placa...</span>
+                </div>
+                <div class="w-48 bg-slate-700 rounded-full h-1.5 mt-3 overflow-hidden">
+                  <div id="ocr-progress-bar" class="bg-emerald-400 h-1.5 rounded-full transition-all duration-200" style="width: 0%;"></div>
+                </div>
+              </div>
+              <div class="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2">
+                <button type="button" id="btn-retake-photo" class="bg-blue-600/90 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl backdrop-blur-sm">
+                  Nova foto
+                </button>
+                <button type="button" id="btn-remove-photo" class="bg-rose-600/90 hover:bg-rose-700 text-white text-xs font-bold px-3 py-2 rounded-xl backdrop-blur-sm">
+                  Remover foto
+                </button>
+              </div>
+            </div>
+
+            <div id="ocr-result-banner" class="hidden mt-2.5 bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-2"></div>
+          </div>
+
+          <!-- Tipo de Veículo -->
+          <div>
+            <label class="block text-sm font-extrabold text-slate-800 mb-2">Tipo de Veículo *</label>
+            <div class="grid grid-cols-3 gap-2.5">
+              <button type="button" data-vehicle-type="carro" class="vehicle-type-btn rounded-2xl border-2 p-3 flex flex-col items-center justify-center gap-1 font-bold transition active:scale-95">
+                <span class="text-2xl">🚗</span>
+                <span class="text-xs sm:text-sm">Carro</span>
+                <span id="price-hint-carro" class="text-[11px] font-semibold opacity-80">R$ 10/h</span>
+              </button>
+              <button type="button" data-vehicle-type="moto" class="vehicle-type-btn rounded-2xl border-2 p-3 flex flex-col items-center justify-center gap-1 font-bold transition active:scale-95">
+                <span class="text-2xl">🏍️</span>
+                <span class="text-xs sm:text-sm">Moto</span>
+                <span id="price-hint-moto" class="text-[11px] font-semibold opacity-80">R$ 6/h</span>
+              </button>
+              <button type="button" data-vehicle-type="suv" class="vehicle-type-btn rounded-2xl border-2 p-3 flex flex-col items-center justify-center gap-1 font-bold transition active:scale-95">
+                <span class="text-2xl">🚙</span>
+                <span class="text-xs sm:text-sm">Cam. / SUV</span>
+                <span id="price-hint-suv" class="text-[11px] font-semibold opacity-80">R$ 14/h</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Placa do Veículo -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="input-plate" class="text-sm font-extrabold text-slate-800">Placa do Veículo *</label>
+              <span class="text-[11px] font-semibold text-slate-500">Mercosul (ABC1D23) ou Antiga (ABC1234)</span>
+            </div>
+            <input
+              id="input-plate"
+              type="text"
+              maxlength="8"
+              autocomplete="off"
+              autocapitalize="characters"
+              placeholder="ABC1D23"
+              class="w-full font-mono-ticket text-center text-3xl sm:text-4xl font-black tracking-widest uppercase border-2 border-slate-900 rounded-2xl py-4 px-4 bg-white text-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-500/30 focus:border-blue-600 transition"
+              required
+            />
+            <p id="plate-error" class="hidden text-xs font-bold text-rose-600 mt-1.5">
+              Informe uma placa válida no padrão antigo (ABC1234) ou Mercosul (ABC1D23).
+            </p>
+            <div id="mensalista-detect-banner" class="hidden mt-2.5 bg-emerald-50 border-2 border-emerald-400 rounded-xl p-3 flex items-center gap-2.5">
+              <span class="text-xl">⭐</span>
+              <div class="text-xs sm:text-sm text-emerald-950">
+                <p id="mensalista-detect-title" class="font-extrabold">MENSALISTA ATIVO</p>
+                <p id="mensalista-detect-sub" class="text-emerald-800 text-xs">Saída isenta (R$ 0,00).</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modelo/Cor e Observação -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="input-model" class="block text-sm font-extrabold text-slate-800 mb-1.5">
+                Modelo / Cor <span class="text-slate-400 font-medium">(opcional)</span>
+              </label>
+              <input
+                id="input-model"
+                type="text"
+                maxlength="40"
+                placeholder="Ex: Onix Preto"
+                class="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+              />
+            </div>
+            <div>
+              <label for="input-notes" class="block text-sm font-extrabold text-slate-800 mb-1.5">
+                Observação <span class="text-slate-400 font-medium">(opcional)</span>
+              </label>
+              <input
+                id="input-notes"
+                type="text"
+                maxlength="60"
+                placeholder="Ex: Arranhão porta direita"
+                class="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-base sm:text-lg py-4 px-6 rounded-2xl shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2.5"
+          >
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+            </svg>
+            Registrar Entrada e Gerar Ticket
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 2: PÁTIO ==================== -->
+    <section id="tab-patio" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 space-y-3">
+        <button
+          id="btn-open-qr-scanner"
+          type="button"
+          class="w-full bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base py-3.5 px-4 rounded-xl shadow-md transition flex items-center justify-center gap-2.5"
+        >
+          <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+          </svg>
+          Escanear QR Code do Ticket
+        </button>
+
+        <div class="relative">
+          <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+          <input
+            id="search-patio"
+            type="search"
+            placeholder="Buscar por placa ou código do ticket..."
+            class="w-full pl-11 pr-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-sm sm:text-base font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition uppercase"
+          />
+        </div>
+      </div>
+
+      <div id="patio-list" class="space-y-3"></div>
+
+      <div id="patio-empty" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+        <div class="text-4xl mb-2">🅿️</div>
+        <h3 class="font-extrabold text-slate-800 text-base">Nenhum veículo no pátio</h3>
+        <p class="text-sm text-slate-500 mt-1 mb-4">Registre uma nova entrada ou carregue os dados de teste.</p>
+        <div class="flex flex-col sm:flex-row gap-2 justify-center">
+          <button type="button" onclick="switchTab('entrada')" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-5 py-2.5 rounded-xl">+ Nova Entrada</button>
+          <button type="button" onclick="loadDemoData()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm px-5 py-2.5 rounded-xl">Carregar Dados de Teste</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 3: CAIXA (HISTÓRICO) ==================== -->
+    <section id="tab-caixa" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Caixa & Histórico</h2>
+            <p class="text-xs text-slate-500">Resumo financeiro das saídas finalizadas</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="btn-copy-report" type="button" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5">
+              Copiar Relatório do Dia
+            </button>
+            <button id="btn-clear-history" type="button" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold px-3 py-2 rounded-xl">
+              Limpar
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-emerald-700 uppercase">Total Geral</p>
+            <p id="cash-total" class="text-lg font-black text-emerald-900 mt-0.5">R$ 0,00</p>
+          </div>
+          <div class="bg-teal-50 border border-teal-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-teal-700 uppercase">Pix</p>
+            <p id="cash-pix" class="text-base font-extrabold text-teal-900 mt-0.5">R$ 0,00</p>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-amber-700 uppercase">Dinheiro</p>
+            <p id="cash-dinheiro" class="text-base font-extrabold text-amber-900 mt-0.5">R$ 0,00</p>
+          </div>
+          <div class="bg-blue-50 border border-blue-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-blue-700 uppercase">Cartão</p>
+            <p id="cash-cartao" class="text-base font-extrabold text-blue-900 mt-0.5">R$ 0,00</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 mt-4">
+          <button data-filter="todos" class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">Todos</button>
+          <button data-filter="Pix" class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">Pix</button>
+          <button data-filter="Dinheiro" class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">Dinheiro</button>
+          <button data-filter="Cartão" class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">Cartão</button>
+          <button data-filter="Isento" class="history-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">Isento</button>
+        </div>
+      </div>
+
+      <div id="history-list" class="space-y-2.5"></div>
+      <div id="history-empty" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+        <p class="text-slate-500 text-sm font-medium">Nenhuma saída registrada para este filtro.</p>
+      </div>
+    </section>
+
+    <!-- ==================== ABA 4: CONFIGURAÇÕES ==================== -->
+    <section id="tab-config" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Configurações do Estacionamento</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mb-5">Essas informações saem impressas no ticket térmico de 58 mm.</p>
+
+        <form id="form-config" class="space-y-4">
+          <div>
+            <label for="cfg-name" class="block text-sm font-bold text-slate-800 mb-1">Nome do Estacionamento</label>
+            <input id="cfg-name" type="text" required class="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="cfg-address" class="block text-sm font-bold text-slate-800 mb-1">Endereço</label>
+              <input id="cfg-address" type="text" class="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="cfg-phone" class="block text-sm font-bold text-slate-800 mb-1">Telefone / WhatsApp</label>
+              <input id="cfg-phone" type="text" class="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+
+          <!-- Motor de Leitura de Placas -->
+          <div class="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 space-y-3">
+            <div>
+              <h3 class="text-base font-extrabold text-blue-950">📸 Motor de Leitura de Placas</h3>
+              <p class="text-xs text-blue-800 mt-0.5">
+                Escolha o <b>Plate Recognizer (ALPR Profissional)</b> e cole seu API Token para máxima precisão. Sem token ou offline, o app usa o Tesseract.js automaticamente.
+              </p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="cfg-ocr-provider" class="block text-xs font-extrabold text-slate-800 mb-1">Motor de Leitura</label>
+                <select id="cfg-ocr-provider" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="tesseract">Tesseract.js (Gratuito)</option>
+                  <option value="platerecognizer">Plate Recognizer (ALPR Profissional)</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfg-alpr-token" class="block text-xs font-extrabold text-slate-800 mb-1">API Token (Plate Recognizer)</label>
+                <input id="cfg-alpr-token" type="password" autocomplete="off" placeholder="Cole seu token aqui..." class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-white font-mono-ticket focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+            </div>
+          </div>
+
+          <hr class="border-slate-200" />
+          <h3 class="text-base font-extrabold text-slate-900">Tabela de Preços & Tolerância</h3>
+
+          <div>
+            <label for="cfg-tolerance" class="block text-sm font-bold text-slate-800 mb-1">Tolerância Gratuita (minutos)</label>
+            <input id="cfg-tolerance" type="number" min="0" max="60" required class="w-full sm:w-48 border border-slate-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <p class="font-extrabold text-sm text-slate-800">🚗 Carro</p>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">1ª Hora (R$)</label>
+                <input id="cfg-car-first" type="number" step="0.50" min="0" required class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Hora Adicional (R$)</label>
+                <input id="cfg-car-extra" type="number" step="0.50" min="0" required class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div class="pt-1 border-t border-slate-200">
+                <label class="text-xs font-semibold text-slate-600">Diária (R$)</label>
+                <input id="cfg-car-daily" type="number" step="0.50" min="0" class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: 28" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Entrar na diária a partir de (h)</label>
+                <input id="cfg-car-daily-hours" type="number" step="1" min="0" class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="0 = desligado" />
+              </div>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <p class="font-extrabold text-sm text-slate-800">🏍️ Moto</p>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">1ª Hora (R$)</label>
+                <input id="cfg-moto-first" type="number" step="0.50" min="0" required class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Hora Adicional (R$)</label>
+                <input id="cfg-moto-extra" type="number" step="0.50" min="0" required class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div class="pt-1 border-t border-slate-200">
+                <label class="text-xs font-semibold text-slate-600">Diária (R$)</label>
+                <input id="cfg-moto-daily" type="number" step="0.50" min="0" class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: 18" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Entrar na diária a partir de (h)</label>
+                <input id="cfg-moto-daily-hours" type="number" step="1" min="0" class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="0 = desligado" />
+              </div>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <p class="font-extrabold text-sm text-slate-800">🚙 Cam. / SUV</p>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">1ª Hora (R$)</label>
+                <input id="cfg-suv-first" type="number" step="0.50" min="0" required class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Hora Adicional (R$)</label>
+                <input id="cfg-suv-extra" type="number" step="0.50" min="0" required class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div class="pt-1 border-t border-slate-200">
+                <label class="text-xs font-semibold text-slate-600">Diária (R$)</label>
+                <input id="cfg-suv-daily" type="number" step="0.50" min="0" class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex: 35" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600">Entrar na diária a partir de (h)</label>
+                <input id="cfg-suv-daily-hours" type="number" step="1" min="0" class="w-full mt-0.5 border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="0 = desligado" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2 pt-2">
+            <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3.5 px-6 rounded-xl shadow transition">
+              Salvar Configurações
+            </button>
+            <button type="button" id="btn-reset-all" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold py-3.5 px-5 rounded-xl transition text-sm">
+              Zerar Tudo
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Convênios -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">🤝 Convênios (Descontos)</h3>
+          <p class="text-xs sm:text-sm text-slate-500">Cadastre parceiros para aplicar desconto na saída.</p>
+        </div>
+
+        <form id="form-convenio" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <input id="conv-name" type="text" required placeholder="Nome (ex: Padaria)" class="sm:col-span-2 border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white" />
+          <select id="conv-type" class="border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white">
+            <option value="percent">Percentual (%)</option>
+            <option value="fixed">Valor Fixo (R$)</option>
+          </select>
+          <div class="flex gap-2">
+            <input id="conv-value" type="number" step="0.5" min="0.5" required placeholder="Valor" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white" />
+            <button type="submit" class="shrink-0 bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2.5 rounded-lg text-sm">+ Add</button>
+          </div>
+        </form>
+        <div id="convenios-list" class="space-y-2"></div>
+      </div>
+
+      <!-- Mensalistas -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">⭐ Mensalistas</h3>
+          <p class="text-xs sm:text-sm text-slate-500">Reconhecidos automaticamente pela placa na aba Entrada.</p>
+        </div>
+
+        <form id="form-mensalista" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <input id="mens-name" type="text" required placeholder="Nome do cliente" class="border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white" />
+          <input id="mens-plate" type="text" maxlength="8" required placeholder="Placa (ABC1D23)" class="font-mono-ticket uppercase border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white" />
+          <input id="mens-phone" type="text" placeholder="Telefone / WhatsApp" class="border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white" />
+          <div class="flex gap-2">
+            <input id="mens-due" type="number" min="1" max="31" value="10" placeholder="Venc." class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white" />
+            <button type="submit" class="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-lg text-sm">+ Add</button>
+          </div>
+        </form>
+        <div id="mensalistas-list" class="space-y-2"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== NAVEGAÇÃO INFERIOR MOBILE ==================== -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 shadow-[0_-4px_18px_rgba(15,23,42,0.08)]">
+    <div class="grid grid-cols-4">
+      <button data-tab="entrada" class="nav-btn-mobile py-2.5 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Entrada
+      </button>
+      <button data-tab="patio" class="nav-btn-mobile relative py-2.5 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition">
+        <span id="badge-patio-mobile" class="absolute top-1.5 right-4 bg-amber-400 text-slate-900 text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center">0</span>
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+        Pátio
+      </button>
+      <button data-tab="caixa" class="nav-btn-mobile py-2.5 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        Caixa
+      </button>
+      <button data-tab="config" class="nav-btn-mobile py-2.5 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Config.
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL: TICKET TÉRMICO (58mm) ==================== -->
+  <div id="modal-ticket" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4 my-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-ticket-title" class="text-lg font-extrabold text-slate-900">Ticket</h3>
+        <button id="btn-close-ticket-modal" type="button" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold">✕</button>
+      </div>
+      <div class="flex justify-center">
+        <div id="ticket-preview-content" class="ticket-paper rounded-xl p-4 text-xs leading-relaxed"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btn-print-ticket" type="button" class="col-span-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold py-3.5 rounded-xl shadow">
+          Imprimir Ticket (58mm)
+        </button>
+        <button id="btn-copy-ticket" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3 rounded-xl text-sm">Copiar Texto</button>
+        <button id="btn-ticket-done" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm">Concluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SCANNER QR CODE ==================== -->
+  <div id="modal-qr-scanner" class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4 my-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900">Escanear QR Code</h3>
+        <button id="btn-close-qr-scanner" type="button" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold">✕</button>
+      </div>
+      <p class="text-xs text-slate-500">Aponte a câmera traseira para o QR Code impresso no ticket.</p>
+      <div id="qr-reader" class="w-full rounded-2xl overflow-hidden bg-slate-900 min-h-[220px]"></div>
+      <p id="qr-scanner-status" class="text-xs font-semibold text-center text-slate-600"></p>
+      <div class="border-t border-slate-200 pt-3 space-y-2">
+        <label for="qr-manual-code" class="block text-xs font-extrabold text-slate-700">Ou digite o código / placa:</label>
+        <div class="flex gap-2">
+          <input id="qr-manual-code" type="text" placeholder="Ex: 1001 ou BRA2E19" class="flex-1 uppercase font-mono-ticket border border-slate-300 rounded-xl px-3 py-2.5 text-sm" />
+          <button id="btn-qr-manual-find" type="button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2.5 rounded-xl text-sm">Buscar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FECHAMENTO / SAÍDA ==================== -->
+  <div id="modal-checkout" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900">Fechar Saída / Cobrar</h3>
+        <button id="btn-close-checkout-modal" type="button" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold">✕</button>
+      </div>
+      <div id="checkout-summary" class="space-y-3"></div>
+      <div>
+        <label for="checkout-convenio" class="block text-xs font-extrabold text-slate-700 uppercase mb-1.5">Aplicar Convênio / Desconto</label>
+        <select id="checkout-convenio" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold bg-white">
+          <option value="">Sem convênio</option>
+        </select>
+      </div>
+      <div>
+        <p class="text-xs font-extrabold text-slate-700 uppercase mb-2">Forma de Pagamento</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-pay="Pix" class="pay-method-btn rounded-xl border-2 py-3 px-3 text-sm font-bold transition">💠 Pix</button>
+          <button type="button" data-pay="Dinheiro" class="pay-method-btn rounded-xl border-2 py-3 px-3 text-sm font-bold transition">💵 Dinheiro</button>
+          <button type="button" data-pay="Cartão" class="pay-method-btn rounded-xl border-2 py-3 px-3 text-sm font-bold transition">💳 Cartão</button>
+          <button type="button" data-pay="Isento" class="pay-method-btn rounded-xl border-2 py-3 px-3 text-sm font-bold transition">⭐ Isento</button>
+        </div>
+      </div>
+      <label class="flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3 cursor-pointer">
+        <input id="chk-print-receipt" type="checkbox" checked class="w-5 h-5 accent-blue-600 rounded" />
+        <span class="text-sm font-bold text-slate-800">Exibir comprovante de saída (58mm)</span>
+      </label>
+      <div class="flex gap-2.5">
+        <button id="btn-cancel-checkout" type="button" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-3.5 rounded-xl">Cancelar</button>
+        <button id="btn-confirm-checkout" type="button" class="flex-[1.5] bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-xl shadow">Confirmar Saída</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRMAÇÃO ==================== -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <h3 id="confirm-title" class="text-lg font-extrabold text-slate-900">Confirmar</h3>
+      <p id="confirm-message" class="text-sm text-slate-600"></p>
+      <div class="flex gap-2.5">
+        <button id="btn-confirm-no" type="button" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2.5 rounded-xl">Cancelar</button>
+        <button id="btn-confirm-yes" type="button" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[60] bg-slate-900 text-white text-sm font-bold px-5 py-3 rounded-2xl shadow-xl border border-slate-700 text-center max-w-[90vw]"></div>
+
+  <!-- ÁREA EXCLUSIVA DE IMPRESSÃO -->
+  <div id="print-area"></div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    const STORAGE_KEYS = {
+      config: 'estacionapro_config_v2',
+      active: 'estacionapro_active_v2',
+      history: 'estacionapro_history_v2',
+      counter: 'estacionapro_counter_v2',
+      convenios: 'estacionapro_convenios_v2',
+      mensalistas: 'estacionapro_mensalistas_v2'
+    };
+
+    const DEFAULT_CONFIG = {
+      name: 'EstacionaPro Park',
+      address: 'Av. Principal, 123 - Centro',
+      phone: '(11) 99999-9999',
+      toleranceMin: 15,
+      ocrProvider: 'tesseract',
+      alprToken: '',
+      prices: {
+        carro: { label: 'Carro', emoji: '🚗', firstHour: 15, extraHour: 6, dailyRate: 28, dailyAfterHours: 3 },
+        moto:  { label: 'Moto',  emoji: '🏍️', firstHour: 6,  extraHour: 3, dailyRate: 18, dailyAfterHours: 3 },
+        suv:   { label: 'Caminhonete / SUV', emoji: '🚙', firstHour: 18, extraHour: 8, dailyRate: 35, dailyAfterHours: 3 }
+      }
+    };
+
+    function loadStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function saveStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        showToast('Armazenamento cheio. Limpe o histórico antigo.');
+      }
+    }
+
+    const state = {
+      config: loadStorage(STORAGE_KEYS.config, JSON.parse(JSON.stringify(DEFAULT_CONFIG))),
+      active: loadStorage(STORAGE_KEYS.active, []),
+      history: loadStorage(STORAGE_KEYS.history, []),
+      convenios: loadStorage(STORAGE_KEYS.convenios, []),
+      mensalistas: loadStorage(STORAGE_KEYS.mensalistas, []),
+      counter: Number(loadStorage(STORAGE_KEYS.counter, 1001)),
+      currentTab: 'entrada',
+      selectedVehicleType: 'carro',
+      currentPhotoDataUrl: null,
+      checkoutRecordId: null,
+      checkoutConvenioId: '',
+      selectedPayMethod: 'Pix',
+      historyFilter: 'todos',
+      currentTicketText: '',
+      qrScannerInstance: null,
+      liveCameraStream: null,
+      confirmCallback: null
+    };
+
+    // Utilitários
+    function formatBRL(v) {
+      return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+    function formatDateTime(ts) {
+      return new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+    function formatDuration(ms) {
+      const mins = Math.max(0, Math.floor(ms / 60000));
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return h === 0 ? `${m} min` : `${h}h ${String(m).padStart(2, '0')}m`;
+    }
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+    function normalizePlate(raw) {
+      return String(raw || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 8);
+    }
+    function isValidPlate(plate) {
+      const clean = String(plate || '').replace(/[^A-Z0-9]/g, '');
+      return /^[A-Z]{3}[0-9]{4}$/.test(clean) || /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(clean);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      state.confirmCallback = onConfirm;
+      document.getElementById('modal-confirm').classList.remove('hidden');
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('Não foi possível copiar.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Imagem & OCR
+    function compressImage(file, maxWidth = 1280, quality = 0.85) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Pré-processamento (recorte central + binarização alto contraste) para Tesseract.js
+    function preprocessImageForOCR(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const cropX = Math.round(img.width * 0.12);
+          const cropY = Math.round(img.height * 0.25);
+          const cropW = Math.round(img.width * 0.76);
+          const cropH = Math.round(img.height * 0.50);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = cropW;
+          canvas.height = cropH;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+          const imgData = ctx.getImageData(0, 0, cropW, cropH);
+          const d = imgData.data;
+          let sum = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          }
+          const avg = sum / (d.length / 4);
+          const threshold = Math.max(95, Math.min(175, avg * 0.92));
+
+          for (let i = 0; i < d.length; i += 4) {
+            const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const val = gray > threshold ? 255 : 0;
+            d[i] = val;
+            d[i + 1] = val;
+            d[i + 2] = val;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function extractBrazilianPlate(rawText) {
+      const cleaned = String(rawText || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const mercosul = cleaned.match(/[A-Z]{3}[0-9][A-Z][0-9]{2}/);
+      if (mercosul) return mercosul[0];
+      const oldFmt = cleaned.match(/[A-Z]{3}[0-9]{4}/);
+      if (oldFmt) return oldFmt[0];
+      return null;
+    }
+
+    function dataURLToBlob(dataUrl) {
+      const parts = dataUrl.split(',');
+      const mime = parts[0].match(/:(.*?);/)[1];
+      const bstr = atob(parts[1]);
+      const u8arr = new Uint8Array(bstr.length);
+      for (let i = 0; i < bstr.length; i++) u8arr[i] = bstr.charCodeAt(i);
+      return new Blob([u8arr], { type: mime });
+    }
+
+    async function callPlateRecognizerAPI(dataUrl, token) {
+      const formData = new FormData();
+      formData.append('upload', dataURLToBlob(dataUrl), 'plate.jpg');
+      formData.append('regions', 'br');
+
+      const response = await fetch('https://api.platerecognizer.com/v1/plate-reader/', {
+        method: 'POST',
+        headers: { 'Authorization': `Token ${token}` },
+        body: formData
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const data = await response.json();
+      if (data.results && data.results.length > 0) {
+        const best = data.results[0];
+        const rawPlate = String(best.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const score = Math.round((best.score || 0) * 100);
+        const vehicleType = String(best.vehicle?.type || '').toLowerCase();
+        return { plate: rawPlate, score, vehicleType };
+      }
+      return null;
+    }
+
+    function showOcrBanner(html, tone = 'emerald') {
+      const banner = document.getElementById('ocr-result-banner');
+      banner.classList.remove('hidden');
+      banner.className = tone === 'emerald'
+        ? 'mt-2.5 bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-2'
+        : 'mt-2.5 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between gap-2';
+      banner.innerHTML = html;
+      const rerunBtn = banner.querySelector('.btn-ocr-rerun-inline');
+      if (rerunBtn) {
+        rerunBtn.addEventListener('click', () => {
+          document.getElementById('input-plate').value = '';
+          runPlateOCR();
+        });
+      }
+    }
+
+    async function runPlateOCR() {
+      const imgData = state.currentPhotoDataUrl;
+      if (!imgData) return;
+
+      const overlay = document.getElementById('ocr-overlay');
+      const statusText = document.getElementById('ocr-status-text');
+      const progressBar = document.getElementById('ocr-progress-bar');
+      const plateInput = document.getElementById('input-plate');
+
+      overlay.classList.remove('hidden');
+      progressBar.style.width = '15%';
+      document.getElementById('ocr-result-banner').classList.add('hidden');
+
+      const useALPR = state.config.ocrProvider === 'platerecognizer' && (state.config.alprToken || '').trim().length > 5;
+
+      // 1) Motor Profissional Plate Recognizer
+      if (useALPR) {
+        statusText.textContent = 'Consultando ALPR Profissional...';
+        progressBar.style.width = '50%';
+        try {
+          const alpr = await callPlateRecognizerAPI(imgData, state.config.alprToken.trim());
+          progressBar.style.width = '100%';
+          overlay.classList.add('hidden');
+
+          if (alpr && alpr.plate) {
+            plateInput.value = alpr.plate;
+            document.getElementById('plate-error').classList.add('hidden');
+            updateMensalistaDetectBanner(alpr.plate);
+            if (alpr.vehicleType.includes('motor')) {
+              state.selectedVehicleType = 'moto';
+              updateVehicleTypeUI();
+            }
+            showOcrBanner(`
+              <div class="text-xs sm:text-sm text-emerald-900">
+                <span class="font-bold">ALPR: ${escapeHtml(alpr.plate)} (${alpr.score}% confiança)</span>
+                <span class="block text-emerald-700 text-xs">Placa preenchida automaticamente.</span>
+              </div>
+              <button type="button" class="btn-ocr-rerun-inline shrink-0 bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Re-ler</button>
+            `, 'emerald');
+            showToast(`Placa lida (ALPR): ${alpr.plate}`);
+            return;
+          } else {
+            showOcrBanner(`
+              <div class="text-xs sm:text-sm text-amber-900">
+                <span class="font-bold">ALPR não identificou placa.</span>
+                <span class="block text-amber-800 text-xs">Tente outra foto ou digite manualmente.</span>
+              </div>
+              <button type="button" class="btn-ocr-rerun-inline shrink-0 bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Re-ler</button>
+            `, 'amber');
+            return;
+          }
+        } catch (err) {
+          console.warn('Plate Recognizer indisponível, usando fallback Tesseract.js:', err);
+          showToast('ALPR falhou. Usando Tesseract.js...');
+        }
+      }
+
+      // 2) Fallback: Tesseract.js local
+      if (typeof Tesseract === 'undefined') {
+        overlay.classList.add('hidden');
+        showToast('OCR indisponível offline. Digite a placa manualmente.');
+        return;
+      }
+
+      try {
+        statusText.textContent = 'Melhorando imagem...';
+        progressBar.style.width = '25%';
+        const processed = await preprocessImageForOCR(imgData);
+
+        const result = await Tesseract.recognize(processed, 'eng', {
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+          tessedit_pageseg_mode: 6,
+          logger: (m) => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.round((m.progress || 0) * 100);
+              statusText.textContent = `Tesseract: ${pct}%`;
+              progressBar.style.width = `${Math.max(25, pct)}%`;
+            }
+          }
+        });
+
+        const rawText = String(result?.data?.text || '').trim();
+        const detected = extractBrazilianPlate(rawText);
+        overlay.classList.add('hidden');
+
+        if (detected) {
+          plateInput.value = detected;
+          document.getElementById('plate-error').classList.add('hidden');
+          updateMensalistaDetectBanner(detected);
+          showOcrBanner(`
+            <div class="text-xs sm:text-sm text-emerald-900">
+              <span class="font-bold">Placa detectada: ${escapeHtml(detected)}</span>
+              <span class="block text-emerald-700 text-xs">Confira antes de gerar o ticket.</span>
+            </div>
+            <button type="button" class="btn-ocr-rerun-inline shrink-0 bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Re-ler</button>
+          `, 'emerald');
+          showToast(`Placa detectada: ${detected}`);
+        } else {
+          const preview = rawText.replace(/\s+/g, ' ').slice(0, 40) || 'nenhum texto nítido';
+          showOcrBanner(`
+            <div class="text-xs sm:text-sm text-amber-900">
+              <span class="font-bold">Não foi possível confirmar a placa.</span>
+              <span class="block text-amber-800 text-xs">Texto bruto: "${escapeHtml(preview)}"</span>
+            </div>
+            <button type="button" class="btn-ocr-rerun-inline shrink-0 bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Re-ler</button>
+          `, 'amber');
+        }
+      } catch (err) {
+        overlay.classList.add('hidden');
+        showToast('Erro na leitura OCR. Digite a placa manualmente.');
+      }
+    }
+
+    // Mensalistas & Cálculo
+    function findMensalistaByPlate(plate) {
+      const clean = String(plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!clean) return null;
+      return state.mensalistas.find(m => m.plate.replace(/[^A-Z0-9]/g, '') === clean) || null;
+    }
+
+    function updateMensalistaDetectBanner(plate) {
+      const banner = document.getElementById('mensalista-detect-banner');
+      const title = document.getElementById('mensalista-detect-title');
+      const sub = document.getElementById('mensalista-detect-sub');
+      const match = findMensalistaByPlate(plate);
+      if (!match) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.classList.remove('hidden');
+      title.textContent = `MENSALISTA ATIVO - ${match.name}`;
+      sub.textContent = `Veículo isento de cobrança na saída (R$ 0,00).`;
+    }
+
+    function calculateParkingFee(entryTime, exitTime, vehicleType, options = {}) {
+      const rule = state.config.prices[vehicleType] || state.config.prices.carro;
+      const diffMs = Math.max(0, exitTime - entryTime);
+      const diffMinutes = Math.ceil(diffMs / 60000);
+
+      if (options.isMensalista) {
+        return { baseTotal: 0, discount: 0, total: 0, diffMs, diffMinutes, isTolerance: false, isMensalista: true, isDaily: false };
+      }
+
+      let baseTotal = 0;
+      let isTolerance = false;
+      let isDaily = false;
+      const dailyAfterHours = Number(rule.dailyAfterHours || 0);
+      const dailyRate = Number(rule.dailyRate || 0);
+
+      if (diffMinutes <= Number(state.config.toleranceMin || 0)) {
+        isTolerance = true;
+      } else {
+        const hours = Math.max(1, Math.ceil(diffMinutes / 60));
+        if (dailyAfterHours > 0 && dailyRate > 0 && hours >= dailyAfterHours) {
+          baseTotal = dailyRate;
+          isDaily = true;
+        } else {
+          baseTotal = Number(rule.firstHour) + Math.max(0, hours - 1) * Number(rule.extraHour);
+        }
+      }
+
+      let discount = 0;
+      const conv = options.convenio || null;
+      if (conv && baseTotal > 0) {
+        const val = Number(conv.value) || 0;
+        discount = conv.type === 'percent'
+          ? Math.min(baseTotal, baseTotal * (val / 100))
+          : Math.min(baseTotal, val);
+      }
+
+      return {
+        baseTotal,
+        discount: Number(discount.toFixed(2)),
+        total: Math.max(0, Number((baseTotal - discount).toFixed(2))),
+        diffMs,
+        diffMinutes,
+        isTolerance,
+        isMensalista: false,
+        isDaily
+      };
+    }
+
+    // Navegação & UI
+    function switchTab(tabName) {
+      state.currentTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn-desktop').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('border-amber-400', active);
+        btn.classList.toggle('text-amber-400', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+
+      document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-blue-600', active);
+        btn.classList.toggle('text-slate-500', !active);
+      });
+
+      if (tabName === 'patio') renderPatio();
+      if (tabName === 'caixa') renderHistory();
+      if (tabName === 'config') {
+        fillConfigForm();
+        renderConvenios();
+        renderMensalistas();
+      }
+    }
+
+    function updateVehicleTypeUI() {
+      document.querySelectorAll('.vehicle-type-btn').forEach(btn => {
+        const active = btn.dataset.vehicleType === state.selectedVehicleType;
+        btn.classList.toggle('border-blue-600', active);
+        btn.classList.toggle('bg-blue-50', active);
+        btn.classList.toggle('text-blue-900', active);
+        btn.classList.toggle('border-slate-200', !active);
+        btn.classList.toggle('bg-white', !active);
+        btn.classList.toggle('text-slate-700', !active);
+      });
+      document.getElementById('price-hint-carro').textContent = `${formatBRL(state.config.prices.carro.firstHour)}/1ªh`;
+      document.getElementById('price-hint-moto').textContent  = `${formatBRL(state.config.prices.moto.firstHour)}/1ªh`;
+      document.getElementById('price-hint-suv').textContent   = `${formatBRL(state.config.prices.suv.firstHour)}/1ªh`;
+    }
+
+    function updateOcrBadge() {
+      const badge = document.getElementById('ocr-engine-badge');
+      const isALPR = state.config.ocrProvider === 'platerecognizer' && (state.config.alprToken || '').trim().length > 5;
+      if (isALPR) {
+        badge.textContent = 'ALPR Pro Ativo';
+        badge.className = 'bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0';
+      } else {
+        badge.textContent = 'Tesseract.js';
+        badge.className = 'bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0';
+      }
+    }
+
+    function updateHeaderAndStats() {
+      document.getElementById('header-parking-name').textContent = state.config.name || 'EstacionaPro';
+      document.getElementById('stat-parked').textContent = state.active.length;
+      document.getElementById('badge-patio-desktop').textContent = state.active.length;
+      document.getElementById('badge-patio-mobile').textContent = state.active.length;
+
+      const todayStr = new Date().toDateString();
+      const todayExits = state.history.filter(h => new Date(h.exitTime).toDateString() === todayStr);
+      const revenue = todayExits.reduce((sum, h) => sum + Number(h.amountPaid || 0), 0);
+      document.getElementById('stat-exits').textContent = todayExits.length;
+      document.getElementById('stat-revenue').textContent = formatBRL(revenue);
+      updateOcrBadge();
+    }
+
+    // Tickets Térmicos 58mm
+    function buildEntryTicketHTML(record) {
+      const rule = state.config.prices[record.vehicleType] || state.config.prices.carro;
+      return `
+        <div style="text-align:center;">
+          <div style="font-size:14px;font-weight:900;text-transform:uppercase;">${escapeHtml(state.config.name)}</div>
+          <div style="font-size:10px;">${escapeHtml(state.config.address || '')}</div>
+          <div style="font-size:10px;">${escapeHtml(state.config.phone || '')}</div>
+        </div>
+        <div class="ticket-divider"></div>
+        <div style="text-align:center;font-weight:800;font-size:12px;">TICKET DE ENTRADA</div>
+        <div style="text-align:center;font-size:11px;">Código: #${record.ticketCode}</div>
+        ${record.isMensalista ? `<div style="text-align:center;font-weight:900;font-size:11px;margin-top:2px;">★ MENSALISTA ★</div>` : ''}
+        <div class="ticket-divider"></div>
+        <div style="text-align:center;margin:6px 0;">
+          <div style="font-size:9px;">PLACA DO VEÍCULO</div>
+          <div style="font-size:20px;font-weight:900;letter-spacing:2px;border:2px solid #000;display:inline-block;padding:2px 10px;margin-top:2px;">
+            ${escapeHtml(record.plate)}
+          </div>
+        </div>
+        <div><b>Entrada:</b> ${formatDateTime(record.entryTime)}</div>
+        <div><b>Tipo:</b> ${escapeHtml(rule.label)}</div>
+        ${record.model ? `<div><b>Veículo:</b> ${escapeHtml(record.model)}</div>` : ''}
+        ${record.notes ? `<div><b>Obs:</b> ${escapeHtml(record.notes)}</div>` : ''}
+        <div class="ticket-divider"></div>
+        <div style="text-align:center;margin:6px 0;">
+          <div class="ticket-qr-slot" style="display:inline-block;padding:4px;background:#fff;"></div>
+          <div style="font-size:9px;margin-top:2px;">Escaneie na saída</div>
+        </div>
+        <div class="ticket-divider"></div>
+        <div style="text-align:center;font-size:9px;">Guarde este ticket para retirada.</div>
+      `;
+    }
+
+    function buildExitReceiptHTML(record) {
+      const rule = state.config.prices[record.vehicleType] || state.config.prices.carro;
+      return `
+        <div style="text-align:center;">
+          <div style="font-size:14px;font-weight:900;text-transform:uppercase;">${escapeHtml(state.config.name)}</div>
+          <div style="font-size:10px;">${escapeHtml(state.config.address || '')}</div>
+        </div>
+        <div class="ticket-divider"></div>
+        <div style="text-align:center;font-weight:800;font-size:12px;">COMPROVANTE DE SAÍDA</div>
+        <div style="text-align:center;font-size:11px;">Ticket #${record.ticketCode}</div>
+        <div class="ticket-divider"></div>
+        <div><b>Placa:</b> ${escapeHtml(record.plate)}</div>
+        <div><b>Tipo:</b> ${escapeHtml(rule.label)}</div>
+        <div><b>Entrada:</b> ${formatDateTime(record.entryTime)}</div>
+        <div><b>Saída:</b> ${formatDateTime(record.exitTime)}</div>
+        <div><b>Permanência:</b> ${formatDuration(record.exitTime - record.entryTime)}</div>
+        ${record.convenioName ? `<div><b>Convênio:</b> ${escapeHtml(record.convenioName)} (-${formatBRL(record.discountAmount)})</div>` : ''}
+        <div class="ticket-divider"></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;">
+          <span>TOTAL:</span>
+          <span>${formatBRL(record.amountPaid)}</span>
+        </div>
+        <div style="font-size:11px;"><b>Pagamento:</b> ${escapeHtml(record.paymentMethod)}</div>
+        <div class="ticket-divider"></div>
+        <div style="text-align:center;font-size:10px;">Obrigado pela preferência!</div>
+      `;
+    }
+
+    function openTicketModal(title, htmlContent, qrData = null, plainText = '') {
+      const previewEl = document.getElementById('ticket-preview-content');
+      const printEl = document.getElementById('print-area');
+      document.getElementById('modal-ticket-title').textContent = title;
+      previewEl.innerHTML = htmlContent;
+      printEl.innerHTML = htmlContent;
+      state.currentTicketText = plainText;
+
+      if (qrData && typeof QRCode !== 'undefined') {
+        const pSlot = previewEl.querySelector('.ticket-qr-slot');
+        const prSlot = printEl.querySelector('.ticket-qr-slot');
+        if (pSlot) new QRCode(pSlot, { text: String(qrData), width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M });
+        if (prSlot) new QRCode(prSlot, { text: String(qrData), width: 112, height: 112, correctLevel: QRCode.CorrectLevel.M });
+      }
+      document.getElementById('modal-ticket').classList.remove('hidden');
+    }
+
+    // Pátio
+    function renderPatio() {
+      const listEl = document.getElementById('patio-list');
+      const emptyEl = document.getElementById('patio-empty');
+      const query = (document.getElementById('search-patio').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+      const filtered = state.active.filter(item => {
+        if (!query) return true;
+        return item.plate.replace(/[^A-Z0-9]/g, '').includes(query) || String(item.ticketCode).includes(query);
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+      const now = Date.now();
+
+      listEl.innerHTML = filtered.map(item => {
+        const rule = state.config.prices[item.vehicleType] || state.config.prices.carro;
+        const fee = calculateParkingFee(item.entryTime, now, item.vehicleType, { isMensalista: item.isMensalista });
+        const thumb = item.photo
+          ? `<img src="${item.photo}" alt="Foto ${escapeHtml(item.plate)}" class="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0" />`
+          : `<div class="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-2xl shrink-0">${rule.emoji}</div>`;
+
+        return `
+          <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col gap-3">
+            <div class="flex items-start gap-3">
+              ${thumb}
+              <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="plate-badge">
+                    <div class="plate-badge-header">BRASIL</div>
+                    <div class="plate-badge-text text-base">${escapeHtml(item.plate)}</div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    ${item.isMensalista ? `<span class="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2 py-1 rounded-lg">★ MENSALISTA</span>` : ''}
+                    <span class="font-mono-ticket text-xs font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded-lg">#${item.ticketCode}</span>
+                  </div>
+                </div>
+                <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                  <span><b>${rule.emoji} ${rule.label}</b></span>
+                  <span>• Entrada: <b>${formatTime(item.entryTime)}</b></span>
+                  <span class="text-blue-700 font-bold">⏱ ${formatDuration(fee.diffMs)}</span>
+                </div>
+                ${item.model || item.notes ? `<p class="text-xs text-slate-500 mt-1 truncate">${escapeHtml([item.model, item.notes].filter(Boolean).join(' • '))}</p>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+              <div>
+                <p class="text-[10px] font-bold uppercase text-slate-400">Parcial Estimado</p>
+                <p class="text-lg font-black ${fee.isTolerance || fee.isMensalista ? 'text-emerald-600' : fee.isDaily ? 'text-indigo-700' : 'text-slate-900'} leading-tight">
+                  ${fee.isMensalista ? 'Mensalista (R$ 0,00)' : fee.isTolerance ? 'Tolerância (R$ 0,00)' : fee.isDaily ? `${formatBRL(fee.total)} <span class="text-[10px] font-black bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded uppercase ml-1">Diária</span>` : formatBRL(fee.total)}
+                </p>
+              </div>
+              <div class="flex gap-2">
+                <button type="button" onclick="reprintEntryTicket('${item.id}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-3 py-2.5 rounded-xl" title="Reimprimir">🖨️</button>
+                <button type="button" onclick="openCheckoutModal('${item.id}')" class="bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm px-4 py-2.5 rounded-xl shadow">Dar Saída</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    window.reprintEntryTicket = function(id) {
+      const r = state.active.find(x => x.id === id);
+      if (!r) return;
+      openTicketModal('Reimprimir Ticket', buildEntryTicketHTML(r), `EST-${r.ticketCode}`, `${state.config.name}\nTicket #${r.ticketCode}\nPlaca: ${r.plate}`);
+    };
+
+    function renderCheckoutSummary() {
+      const r = state.active.find(x => x.id === state.checkoutRecordId);
+      if (!r) return;
+      const rule = state.config.prices[r.vehicleType] || state.config.prices.carro;
+      const conv = state.convenios.find(c => c.id === state.checkoutConvenioId) || null;
+      const fee = calculateParkingFee(r.entryTime, Date.now(), r.vehicleType, { isMensalista: r.isMensalista, convenio: conv });
+
+      document.getElementById('checkout-summary').innerHTML = `
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="plate-badge">
+              <div class="plate-badge-header">BRASIL</div>
+              <div class="plate-badge-text text-lg">${escapeHtml(r.plate)}</div>
+            </div>
+            <span class="font-mono-ticket text-xs font-bold text-slate-500">#${r.ticketCode}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-200">
+            <div><span class="text-slate-500 block">Tipo</span><b>${rule.emoji} ${rule.label}</b></div>
+            <div><span class="text-slate-500 block">Permanência</span><b>${formatDuration(fee.diffMs)}</b></div>
+          </div>
+          ${conv && fee.discount > 0 ? `
+            <div class="text-xs font-bold text-purple-800 bg-purple-50 border border-purple-200 rounded-lg px-2.5 py-1.5 flex justify-between">
+              <span>Convênio: ${escapeHtml(conv.name)}</span>
+              <span>- ${formatBRL(fee.discount)}</span>
+            </div>` : ''}
+          <div class="pt-3 mt-2 border-t border-dashed border-slate-300 flex items-center justify-between">
+            <span class="text-sm font-extrabold text-slate-700">Valor Final ${fee.isDaily ? '<span class="ml-1 text-[10px] font-black bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded uppercase">Diária</span>' : ''}</span>
+            <span class="text-2xl font-black text-emerald-700">${formatBRL(fee.total)}</span>
+          </div>
+        </div>
+      `;
+
+      if (fee.total === 0) {
+        state.selectedPayMethod = 'Isento';
+        updatePayMethodButtons();
+      }
+    }
+
+    window.openCheckoutModal = function(id) {
+      const r = state.active.find(x => x.id === id);
+      if (!r) return;
+      state.checkoutRecordId = id;
+      state.checkoutConvenioId = '';
+      state.selectedPayMethod = r.isMensalista ? 'Isento' : 'Pix';
+
+      const sel = document.getElementById('checkout-convenio');
+      sel.innerHTML = `<option value="">Sem convênio</option>` + state.convenios.map(c => {
+        const desc = c.type === 'percent' ? `${c.value}%` : formatBRL(c.value);
+        return `<option value="${c.id}">${escapeHtml(c.name)} (${desc})</option>`;
+      }).join('');
+      sel.disabled = !!r.isMensalista;
+
+      renderCheckoutSummary();
+      updatePayMethodButtons();
+      document.getElementById('modal-checkout').classList.remove('hidden');
+    };
+
+    function updatePayMethodButtons() {
+      document.querySelectorAll('.pay-method-btn').forEach(btn => {
+        const active = btn.dataset.pay === state.selectedPayMethod;
+        btn.classList.toggle('border-blue-600', active);
+        btn.classList.toggle('bg-blue-50', active);
+        btn.classList.toggle('text-blue-900', active);
+        btn.classList.toggle('border-slate-200', !active);
+        btn.classList.toggle('bg-white', !active);
+        btn.classList.toggle('text-slate-700', !active);
+      });
+    }
+
+    // Caixa / Histórico
+    function renderHistory() {
+      let total = 0, pix = 0, dinheiro = 0, cartao = 0;
+      state.history.forEach(h => {
+        const v = Number(h.amountPaid || 0);
+        total += v;
+        if (h.paymentMethod === 'Pix') pix += v;
+        else if (h.paymentMethod === 'Dinheiro') dinheiro += v;
+        else if (h.paymentMethod === 'Cartão') cartao += v;
+      });
+      document.getElementById('cash-total').textContent = formatBRL(total);
+      document.getElementById('cash-pix').textContent = formatBRL(pix);
+      document.getElementById('cash-dinheiro').textContent = formatBRL(dinheiro);
+      document.getElementById('cash-cartao').textContent = formatBRL(cartao);
+
+      document.querySelectorAll('.history-filter-btn').forEach(btn => {
+        const active = btn.dataset.filter === state.historyFilter;
+        btn.classList.toggle('bg-slate-900', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('border-slate-900', active);
+        btn.classList.toggle('bg-slate-100', !active);
+        btn.classList.toggle('text-slate-700', !active);
+        btn.classList.toggle('border-slate-200', !active);
+      });
+
+      const listEl = document.getElementById('history-list');
+      const emptyEl = document.getElementById('history-empty');
+      const filtered = state.history.filter(h => state.historyFilter === 'todos' ? true : h.paymentMethod === state.historyFilter);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+      listEl.innerHTML = filtered.map(h => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-mono-ticket font-black text-base text-slate-900">${escapeHtml(h.plate)}</span>
+              <span class="text-[11px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded">#${h.ticketCode}</span>
+              ${h.convenioName ? `<span class="text-[10px] font-black bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded">${escapeHtml(h.convenioName)}</span>` : ''}
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              ${formatTime(h.entryTime)} → ${formatTime(h.exitTime)} (${formatDuration(h.exitTime - h.entryTime)}) • <b>${escapeHtml(h.paymentMethod)}</b>
+            </p>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="font-black text-base text-emerald-700">${formatBRL(h.amountPaid)}</p>
+            <button type="button" onclick="reprintExitReceipt('${h.id}')" class="text-[11px] font-bold text-blue-600 hover:underline">Comprovante</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.reprintExitReceipt = function(id) {
+      const h = state.history.find(x => x.id === id);
+      if (h) openTicketModal('Comprovante de Saída', buildExitReceiptHTML(h));
+    };
+
+    // Configurações / Convênios / Mensalistas
+    function fillConfigForm() {
+      document.getElementById('cfg-name').value = state.config.name;
+      document.getElementById('cfg-address').value = state.config.address;
+      document.getElementById('cfg-phone').value = state.config.phone;
+      document.getElementById('cfg-tolerance').value = state.config.toleranceMin;
+      document.getElementById('cfg-ocr-provider').value = state.config.ocrProvider || 'tesseract';
+      document.getElementById('cfg-alpr-token').value = state.config.alprToken || '';
+      document.getElementById('cfg-car-first').value = state.config.prices.carro.firstHour;
+      document.getElementById('cfg-car-extra').value = state.config.prices.carro.extraHour;
+      document.getElementById('cfg-car-daily').value = state.config.prices.carro.dailyRate ?? 28;
+      document.getElementById('cfg-car-daily-hours').value = state.config.prices.carro.dailyAfterHours ?? 3;
+      document.getElementById('cfg-moto-first').value = state.config.prices.moto.firstHour;
+      document.getElementById('cfg-moto-extra').value = state.config.prices.moto.extraHour;
+      document.getElementById('cfg-moto-daily').value = state.config.prices.moto.dailyRate ?? 18;
+      document.getElementById('cfg-moto-daily-hours').value = state.config.prices.moto.dailyAfterHours ?? 3;
+      document.getElementById('cfg-suv-first').value = state.config.prices.suv.firstHour;
+      document.getElementById('cfg-suv-extra').value = state.config.prices.suv.extraHour;
+      document.getElementById('cfg-suv-daily').value = state.config.prices.suv.dailyRate ?? 35;
+      document.getElementById('cfg-suv-daily-hours').value = state.config.prices.suv.dailyAfterHours ?? 3;
+    }
+
+    function renderConvenios() {
+      const el = document.getElementById('convenios-list');
+      if (state.convenios.length === 0) {
+        el.innerHTML = `<p class="text-xs text-slate-500 text-center py-2">Nenhum convênio cadastrado.</p>`;
+        return;
+      }
+      el.innerHTML = state.convenios.map(c => `
+        <div class="flex items-center justify-between gap-2 border border-slate-200 rounded-xl p-3 bg-white">
+          <div>
+            <p class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</p>
+            <p class="text-xs font-semibold text-purple-700">${c.type === 'percent' ? `${c.value}% OFF` : `${formatBRL(c.value)} OFF`}</p>
+          </div>
+          <button type="button" onclick="deleteConvenio('${c.id}')" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Excluir</button>
+        </div>
+      `).join('');
+    }
+    window.deleteConvenio = function(id) {
+      state.convenios = state.convenios.filter(c => c.id !== id);
+      saveStorage(STORAGE_KEYS.convenios, state.convenios);
+      renderConvenios();
+      showToast('Convênio excluído.');
+    };
+
+    function renderMensalistas() {
+      const el = document.getElementById('mensalistas-list');
+      if (state.mensalistas.length === 0) {
+        el.innerHTML = `<p class="text-xs text-slate-500 text-center py-2">Nenhum mensalista cadastrado.</p>`;
+        return;
+      }
+      el.innerHTML = state.mensalistas.map(m => `
+        <div class="flex items-center justify-between gap-2 border border-slate-200 rounded-xl p-3 bg-white">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm text-slate-900">${escapeHtml(m.name)}</span>
+              <span class="font-mono-ticket text-xs font-black bg-slate-900 text-white px-2 py-0.5 rounded">${escapeHtml(m.plate)}</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Venc. dia ${m.dueDay} ${m.phone ? `• ${escapeHtml(m.phone)}` : ''}</p>
+          </div>
+          <button type="button" onclick="deleteMensalista('${m.id}')" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Excluir</button>
+        </div>
+      `).join('');
+    }
+    window.deleteMensalista = function(id) {
+      state.mensalistas = state.mensalistas.filter(m => m.id !== id);
+      saveStorage(STORAGE_KEYS.mensalistas, state.mensalistas);
+      renderMensalistas();
+      showToast('Mensalista excluído.');
+    };
+
+    // Scanner QR Code
+    function matchAndOpenCheckout(rawCode) {
+      const cleaned = String(rawCode || '').trim().toUpperCase().replace(/^EST-/, '').replace(/[^A-Z0-9]/g, '');
+      const found = state.active.find(r => String(r.ticketCode) === cleaned || r.plate.replace(/[^A-Z0-9]/g, '') === cleaned);
+      if (!found) {
+        showToast(`Veículo não encontrado para "${rawCode}".`);
+        return;
+      }
+      closeQrScanner();
+      openCheckoutModal(found.id);
+    }
+
+    function openQrScanner() {
+      document.getElementById('modal-qr-scanner').classList.remove('hidden');
+      document.getElementById('qr-manual-code').value = '';
+      const status = document.getElementById('qr-scanner-status');
+      if (typeof Html5Qrcode === 'undefined') {
+        status.textContent = 'Câmera indisponível. Digite o código abaixo.';
+        return;
+      }
+      status.textContent = 'Iniciando câmera traseira...';
+      try {
+        state.qrScannerInstance = new Html5Qrcode('qr-reader');
+        state.qrScannerInstance.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 210, height: 210 } },
+          (decoded) => matchAndOpenCheckout(decoded),
+          () => {}
+        ).then(() => {
+          status.textContent = 'Aponte para o QR Code do ticket.';
+        }).catch(() => {
+          status.textContent = 'Permissão negada ou câmera indisponível. Use o campo abaixo.';
+        });
+      } catch (e) {
+        status.textContent = 'Use o campo manual abaixo.';
+      }
+    }
+
+    function closeQrScanner() {
+      const modal = document.getElementById('modal-qr-scanner');
+      modal.classList.add('hidden');
+      if (state.qrScannerInstance) {
+        const instance = state.qrScannerInstance;
+        state.qrScannerInstance = null;
+        try {
+          instance.stop().then(() => {
+            try { instance.clear(); } catch (err) {}
+          }).catch(() => {});
+        } catch (err) {}
+      }
+    }
+
+    // Dados de Teste rápidos
+    function loadDemoData() {
+      const now = Date.now();
+      state.convenios = [
+        { id: 'c-demo-1', name: 'Padaria Central', type: 'percent', value: 20 },
+        { id: 'c-demo-2', name: 'Clínica Odonto', type: 'percent', value: 50 },
+        { id: 'c-demo-3', name: 'Restaurante Bom Sabor', type: 'fixed', value: 10 }
+      ];
+      state.mensalistas = [
+        { id: 'm-demo-1', name: 'Carlos Silva', plate: 'BRA2E19', phone: '(11) 98888-1111', dueDay: 10 },
+        { id: 'm-demo-2', name: 'Mariana Costa', plate: 'MTO4B88', phone: '(11) 97777-2222', dueDay: 15 }
+      ];
+      state.active = [
+        {
+          id: 'v-demo-1',
+          ticketCode: state.counter++,
+          plate: 'EZM9D80',
+          vehicleType: 'carro',
+          model: 'Onix Preto',
+          notes: 'Entrada teste (Diária)',
+          entryTime: now - (3.5 * 60 * 60 * 1000),
+          photo: null,
+          isMensalista: false
+        },
+        {
+          id: 'v-demo-2',
+          ticketCode: state.counter++,
+          plate: 'BRA2E19',
+          vehicleType: 'carro',
+          model: 'Corolla Prata',
+          notes: 'Mensalista',
+          entryTime: now - (45 * 60 * 1000),
+          photo: null,
+          isMensalista: true
+        },
+        {
+          id: 'v-demo-3',
+          ticketCode: state.counter++,
+          plate: 'MTO4B88',
+          vehicleType: 'moto',
+          model: 'Honda CG 160',
+          notes: '',
+          entryTime: now - (95 * 60 * 1000),
+          photo: null,
+          isMensalista: true
+        }
+      ];
+      saveStorage(STORAGE_KEYS.convenios, state.convenios);
+      saveStorage(STORAGE_KEYS.mensalistas, state.mensalistas);
+      saveStorage(STORAGE_KEYS.active, state.active);
+      saveStorage(STORAGE_KEYS.counter, state.counter);
+      updateHeaderAndStats();
+      renderConvenios();
+      renderMensalistas();
+      renderPatio();
+      showToast('Dados de teste carregados!');
+    }
+
+    // Câmera ao Vivo (getUserMedia)
+    function stopLiveCamera() {
+      if (state.liveCameraStream) {
+        state.liveCameraStream.getTracks().forEach(t => t.stop());
+        state.liveCameraStream = null;
+      }
+      const video = document.getElementById('live-camera-video');
+      if (video) video.srcObject = null;
+      document.getElementById('live-camera-wrapper').classList.add('hidden');
+    }
+
+    async function openLiveCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        // Fallback para câmera nativa caso o navegador não suporte getUserMedia
+        document.getElementById('input-plate-camera-native').click();
+        return;
+      }
+      try {
+        stopLiveCamera();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        state.liveCameraStream = stream;
+        const video = document.getElementById('live-camera-video');
+        video.srcObject = stream;
+        document.getElementById('photo-trigger').classList.add('hidden');
+        document.getElementById('photo-preview-wrapper').classList.add('hidden');
+        document.getElementById('live-camera-wrapper').classList.remove('hidden');
+      } catch (err) {
+        showToast('Sem permissão da câmera ao vivo. Abrindo câmera do aparelho...');
+        document.getElementById('input-plate-camera-native').click();
+      }
+    }
+
+    function captureLiveCameraPhoto() {
+      const video = document.getElementById('live-camera-video');
+      if (!video || !video.videoWidth) {
+        showToast('Aguarde a câmera carregar.');
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      stopLiveCamera();
+
+      state.currentPhotoDataUrl = dataUrl;
+      document.getElementById('photo-preview-img').src = dataUrl;
+      document.getElementById('photo-trigger').classList.add('hidden');
+      document.getElementById('photo-preview-wrapper').classList.remove('hidden');
+      runPlateOCR();
+    }
+
+    // Eventos
+    function bindEvents() {
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.querySelectorAll('.vehicle-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedVehicleType = btn.dataset.vehicleType;
+          updateVehicleTypeUI();
+        });
+      });
+
+      document.getElementById('input-plate').addEventListener('input', (e) => {
+        e.target.value = normalizePlate(e.target.value);
+        document.getElementById('plate-error').classList.add('hidden');
+        updateMensalistaDetectBanner(e.target.value);
+      });
+
+      document.getElementById('btn-quick-test').addEventListener('click', () => loadDemoData());
+
+      // Botões da câmera ao vivo e galeria
+      document.getElementById('btn-open-live-camera').addEventListener('click', openLiveCamera);
+      document.getElementById('btn-close-live-camera').addEventListener('click', () => {
+        stopLiveCamera();
+        document.getElementById('photo-trigger').classList.remove('hidden');
+      });
+      document.getElementById('btn-capture-live-camera').addEventListener('click', captureLiveCameraPhoto);
+      document.getElementById('btn-retake-photo').addEventListener('click', openLiveCamera);
+
+      const handleFileInput = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          stopLiveCamera();
+          const dataUrl = await compressImage(file);
+          state.currentPhotoDataUrl = dataUrl;
+          document.getElementById('photo-preview-img').src = dataUrl;
+          document.getElementById('photo-trigger').classList.add('hidden');
+          document.getElementById('photo-preview-wrapper').classList.remove('hidden');
+          runPlateOCR();
+        } catch (err) {
+          showToast('Erro ao carregar foto.');
+        }
+      };
+
+      document.getElementById('input-plate-photo').addEventListener('change', handleFileInput);
+      document.getElementById('input-plate-camera-native').addEventListener('change', handleFileInput);
+
+      document.getElementById('btn-remove-photo').addEventListener('click', () => {
+        stopLiveCamera();
+        state.currentPhotoDataUrl = null;
+        document.getElementById('input-plate-photo').value = '';
+        document.getElementById('input-plate-camera-native').value = '';
+        document.getElementById('photo-preview-img').src = '';
+        document.getElementById('photo-preview-wrapper').classList.add('hidden');
+        document.getElementById('ocr-overlay').classList.add('hidden');
+        document.getElementById('ocr-result-banner').classList.add('hidden');
+        document.getElementById('photo-trigger').classList.remove('hidden');
+      });
+
+      document.getElementById('form-entry').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const plateInput = document.getElementById('input-plate');
+        const plate = normalizePlate(plateInput.value);
+        plateInput.value = plate;
+        if (!isValidPlate(plate)) {
+          document.getElementById('plate-error').classList.remove('hidden');
+          plateInput.focus();
+          return;
+        }
+
+        const record = {
+          id: 'v-' + Date.now(),
+          ticketCode: state.counter++,
+          plate,
+          vehicleType: state.selectedVehicleType,
+          model: document.getElementById('input-model').value.trim(),
+          notes: document.getElementById('input-notes').value.trim(),
+          entryTime: Date.now(),
+          photo: state.currentPhotoDataUrl,
+          isMensalista: !!findMensalistaByPlate(plate)
+        };
+
+        state.active.unshift(record);
+        saveStorage(STORAGE_KEYS.active, state.active);
+        saveStorage(STORAGE_KEYS.counter, state.counter);
+
+        plateInput.value = '';
+        document.getElementById('input-model').value = '';
+        document.getElementById('input-notes').value = '';
+        document.getElementById('mensalista-detect-banner').classList.add('hidden');
+        document.getElementById('btn-remove-photo').click();
+
+        updateHeaderAndStats();
+        openTicketModal('Ticket de Entrada', buildEntryTicketHTML(record), `EST-${record.ticketCode}`, `${state.config.name}\nTicket #${record.ticketCode}\nPlaca: ${plate}`);
+        showToast(`Entrada registrada: ${plate}`);
+      });
+
+      document.getElementById('btn-open-qr-scanner').addEventListener('click', openQrScanner);
+      document.getElementById('btn-close-qr-scanner').addEventListener('click', closeQrScanner);
+      document.getElementById('btn-qr-manual-find').addEventListener('click', () => {
+        matchAndOpenCheckout(document.getElementById('qr-manual-code').value);
+      });
+      document.getElementById('search-patio').addEventListener('input', () => renderPatio());
+
+      const closeTicket = () => document.getElementById('modal-ticket').classList.add('hidden');
+      document.getElementById('btn-close-ticket-modal').addEventListener('click', closeTicket);
+      document.getElementById('btn-ticket-done').addEventListener('click', closeTicket);
+      document.getElementById('btn-print-ticket').addEventListener('click', () => window.print());
+      document.getElementById('btn-copy-ticket').addEventListener('click', () => {
+        copyTextToClipboard(state.currentTicketText || document.getElementById('ticket-preview-content').innerText, 'Texto do ticket copiado!');
+      });
+
+      const closeCheckout = () => document.getElementById('modal-checkout').classList.add('hidden');
+      document.getElementById('btn-close-checkout-modal').addEventListener('click', closeCheckout);
+      document.getElementById('btn-cancel-checkout').addEventListener('click', closeCheckout);
+      document.getElementById('checkout-convenio').addEventListener('change', (e) => {
+        state.checkoutConvenioId = e.target.value;
+        renderCheckoutSummary();
+      });
+      document.querySelectorAll('.pay-method-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedPayMethod = btn.dataset.pay;
+          updatePayMethodButtons();
+        });
+      });
+      document.getElementById('btn-confirm-checkout').addEventListener('click', () => {
+        const idx = state.active.findIndex(r => r.id === state.checkoutRecordId);
+        if (idx === -1) return;
+        const r = state.active[idx];
+        const exitTime = Date.now();
+        const conv = state.convenios.find(c => c.id === state.checkoutConvenioId) || null;
+        const fee = calculateParkingFee(r.entryTime, exitTime, r.vehicleType, { isMensalista: r.isMensalista, convenio: conv });
+
+        const finished = {
+          ...r,
+          exitTime,
+          amountPaid: fee.total,
+          discountAmount: fee.discount,
+          convenioName: conv ? conv.name : '',
+          paymentMethod: state.selectedPayMethod
+        };
+        state.active.splice(idx, 1);
+        state.history.unshift(finished);
+        saveStorage(STORAGE_KEYS.active, state.active);
+        saveStorage(STORAGE_KEYS.history, state.history);
+
+        closeCheckout();
+        updateHeaderAndStats();
+        renderPatio();
+        showToast(`Saída confirmada: ${finished.plate}`);
+        if (document.getElementById('chk-print-receipt').checked) {
+          openTicketModal('Comprovante de Saída', buildExitReceiptHTML(finished));
+        }
+      });
+
+      document.querySelectorAll('.history-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.historyFilter = btn.dataset.filter;
+          renderHistory();
+        });
+      });
+
+      document.getElementById('btn-copy-report').addEventListener('click', () => {
+        const report = [
+          `RELATÓRIO - ${state.config.name}`,
+          `Data: ${new Date().toLocaleDateString('pt-BR')}`,
+          `Total no Pátio: ${state.active.length}`,
+          `Saídas: ${state.history.length}`,
+          `Faturamento: ${document.getElementById('cash-total').textContent}`,
+          `Pix: ${document.getElementById('cash-pix').textContent}`,
+          `Dinheiro: ${document.getElementById('cash-dinheiro').textContent}`,
+          `Cartão: ${document.getElementById('cash-cartao').textContent}`
+        ].join('\n');
+        copyTextToClipboard(report, 'Relatório do dia copiado!');
+      });
+
+      document.getElementById('btn-clear-history').addEventListener('click', () => {
+        openConfirm('Limpar Histórico?', 'Isso vai apagar todas as saídas finalizadas.', () => {
+          state.history = [];
+          saveStorage(STORAGE_KEYS.history, state.history);
+          updateHeaderAndStats();
+          renderHistory();
+          showToast('Histórico limpo.');
+        });
+      });
+
+      document.getElementById('form-config').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.config = {
+          name: document.getElementById('cfg-name').value.trim() || 'EstacionaPro Park',
+          address: document.getElementById('cfg-address').value.trim(),
+          phone: document.getElementById('cfg-phone').value.trim(),
+          toleranceMin: Math.max(0, Number(document.getElementById('cfg-tolerance').value) || 0),
+          ocrProvider: document.getElementById('cfg-ocr-provider').value || 'tesseract',
+          alprToken: document.getElementById('cfg-alpr-token').value.trim(),
+          prices: {
+            carro: {
+              ...state.config.prices.carro,
+              firstHour: Number(document.getElementById('cfg-car-first').value) || 0,
+              extraHour: Number(document.getElementById('cfg-car-extra').value) || 0,
+              dailyRate: Number(document.getElementById('cfg-car-daily').value) || 0,
+              dailyAfterHours: Math.max(0, Number(document.getElementById('cfg-car-daily-hours').value) || 0)
+            },
+            moto: {
+              ...state.config.prices.moto,
+              firstHour: Number(document.getElementById('cfg-moto-first').value) || 0,
+              extraHour: Number(document.getElementById('cfg-moto-extra').value) || 0,
+              dailyRate: Number(document.getElementById('cfg-moto-daily').value) || 0,
+              dailyAfterHours: Math.max(0, Number(document.getElementById('cfg-moto-daily-hours').value) || 0)
+            },
+            suv: {
+              ...state.config.prices.suv,
+              firstHour: Number(document.getElementById('cfg-suv-first').value) || 0,
+              extraHour: Number(document.getElementById('cfg-suv-extra').value) || 0,
+              dailyRate: Number(document.getElementById('cfg-suv-daily').value) || 0,
+              dailyAfterHours: Math.max(0, Number(document.getElementById('cfg-suv-daily-hours').value) || 0)
+            }
+          }
+        };
+        saveStorage(STORAGE_KEYS.config, state.config);
+        updateHeaderAndStats();
+        updateVehicleTypeUI();
+        showToast('Configurações salvas!');
+      });
+
+      document.getElementById('form-convenio').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const conv = {
+          id: 'c-' + Date.now(),
+          name: document.getElementById('conv-name').value.trim(),
+          type: document.getElementById('conv-type').value,
+          value: Math.max(0.5, Number(document.getElementById('conv-value').value) || 0)
+        };
+        if (!conv.name) return;
+        state.convenios.unshift(conv);
+        saveStorage(STORAGE_KEYS.convenios, state.convenios);
+        e.target.reset();
+        renderConvenios();
+        showToast(`Convênio "${conv.name}" salvo!`);
+      });
+
+      document.getElementById('form-mensalista').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const plate = normalizePlate(document.getElementById('mens-plate').value);
+        if (!isValidPlate(plate)) {
+          showToast('Placa do mensalista inválida.');
+          return;
+        }
+        const m = {
+          id: 'm-' + Date.now(),
+          name: document.getElementById('mens-name').value.trim(),
+          plate,
+          phone: document.getElementById('mens-phone').value.trim(),
+          dueDay: Math.min(31, Math.max(1, Number(document.getElementById('mens-due').value) || 10))
+        };
+        state.mensalistas.unshift(m);
+        saveStorage(STORAGE_KEYS.mensalistas, state.mensalistas);
+        e.target.reset();
+        renderMensalistas();
+        showToast(`Mensalista "${m.name}" salvo!`);
+      });
+
+      document.getElementById('btn-reset-all').addEventListener('click', () => {
+        openConfirm('Zerar Tudo?', 'Todos os veículos, histórico, convênios e mensalistas serão apagados.', () => {
+          Object.values(STORAGE_KEYS).forEach(k => localStorage.removeItem(k));
+          state.config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+          state.active = [];
+          state.history = [];
+          state.convenios = [];
+          state.mensalistas = [];
+          state.counter = 1001;
+          fillConfigForm();
+          updateHeaderAndStats();
+          updateVehicleTypeUI();
+          renderPatio();
+          renderHistory();
+          renderConvenios();
+          renderMensalistas();
+          showToast('Dados zerados.');
+        });
+      });
+
+      document.getElementById('btn-confirm-no').addEventListener('click', () => {
+        document.getElementById('modal-confirm').classList.add('hidden');
+        state.confirmCallback = null;
+      });
+      document.getElementById('btn-confirm-yes').addEventListener('click', () => {
+        document.getElementById('modal-confirm').classList.add('hidden');
+        if (typeof state.confirmCallback === 'function') state.confirmCallback();
+        state.confirmCallback = null;
+      });
+    }
+
+    function startClocks() {
+      const tick = () => {
+        document.getElementById('live-clock').textContent = new Date().toLocaleTimeString('pt-BR');
+      };
+      tick();
+      setInterval(tick, 1000);
+      setInterval(() => {
+        if (state.currentTab === 'patio') renderPatio();
+      }, 30000);
+    }
+
+    function init() {
+      bindEvents();
+      updateHeaderAndStats();
+      updateVehicleTypeUI();
+      fillConfigForm();
+      renderConvenios();
+      renderMensalistas();
+      switchTab('entrada');
+      startClocks();
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
+```
+
+
+
+
+
+
